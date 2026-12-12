@@ -84,6 +84,7 @@ authentication:
       /notice/keywords/**
     admin:
       /admin,
+      /admin/admob/report,
       /reports/admin,
       /reports/sanctions,
       /reports/*/dismiss,
@@ -176,3 +177,13 @@ monitoring:
     exclude-member-ids: ""
   discord:
     webhook-url: ""          # 비어 있으면 주간 리포트를 보내지 않는다
+
+admob:
+  enabled: ${ADMOB_ENABLED:false}
+  publisher-id: ${ADMOB_PUBLISHER_ID:}
+  android-app-id: ${ADMOB_ANDROID_APP_ID:}
+  ios-app-id: ${ADMOB_IOS_APP_ID:}
+  client-id: ${ADMOB_CLIENT_ID:}
+  client-secret: ${ADMOB_CLIENT_SECRET:}
+  refresh-token: ${ADMOB_REFRESH_TOKEN:}
+  web-access-key: ${ADMOB_WEB_ACCESS_KEY:}
