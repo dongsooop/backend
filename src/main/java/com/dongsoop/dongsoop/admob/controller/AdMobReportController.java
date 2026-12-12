@@ -19,17 +19,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AdMobReportController {
 
-    private final AdMobReportService service;
+  private final AdMobReportService service;
 
-    @GetMapping("/report")
-    @Secured(RoleType.ADMIN_ROLE)
-    public ResponseEntity<AdMobReport> report(
-            @RequestParam(name = "days", defaultValue = "7") String days,
-            @RequestHeader(name = "X-AdMob-Web-Key", required = false) String webAccessKey) {
-        if (!"7".equals(days) && !"30".equals(days)) {
-            throw AdMobReportException.invalidPeriod();
-        }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore().cachePrivate())
-                .body(service.getReport(Integer.parseInt(days), webAccessKey));
+  @GetMapping("/report")
+  @Secured(RoleType.ADMIN_ROLE)
+  public ResponseEntity<AdMobReport> report(
+      @RequestParam(name = "days", defaultValue = "7") String days,
+      @RequestHeader(name = "X-AdMob-Web-Key", required = false) String webAccessKey) {
+    if (!"7".equals(days) && !"30".equals(days)) {
+      throw AdMobReportException.invalidPeriod();
     }
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore().cachePrivate())
+        .body(service.getReport(Integer.parseInt(days), webAccessKey));
+  }
 }
