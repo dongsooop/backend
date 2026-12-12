@@ -20,5 +20,11 @@ public record AdMobReport(
   }
 
   public record Row(
-      LocalDate date, Platform platform, String impressions, String estimatedEarningsMicros) {}
+      LocalDate date,
+      Platform platform,
+      String impressions,
+      String estimatedEarningsMicros,
+      String adRequests,
+      String matchedRequests,
+      String clicks) {}
 }

@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.dongsoop.dongsoop.admob.client.AdMobClient;
+import com.dongsoop.dongsoop.admob.dto.AdMobReport.Platform;
+import com.dongsoop.dongsoop.admob.dto.AdMobReport.Row;
 import com.dongsoop.dongsoop.appcheck.FirebaseAppCheck;
 import com.dongsoop.dongsoop.jwt.TokenGenerator;
 import com.dongsoop.dongsoop.jwt.service.DeviceBlacklistService;
@@ -83,7 +85,23 @@ class AdMobReportSecurityTest {
 
   @Test
   void adminWebRequestReturnsUncachedReportAndRejectsBadPeriods() throws Exception {
-    when(client.fetch(any(), any())).thenReturn(new AdMobClient.Result("KRW", List.of(), false));
+    when(client.fetch(any(), any()))
+        .thenAnswer(
+            call ->
+                new AdMobClient.Result(
+                    "KRW",
+                    List.of(
+                        new Row(
+                            call.getArgument(1),
+                            Platform.ANDROID,
+                            "32",
+                            "6500000",
+                            "9007199254740993",
+                            "100",
+                            "0"),
+                        new Row(
+                            call.getArgument(1), Platform.IOS, "18", "1400000", "45", null, "2")),
+                    true));
 
     mockMvc
         .perform(
@@ -105,7 +123,13 @@ class AdMobReportSecurityTest {
         .andExpect(header().string("Cache-Control", Matchers.containsString("no-store")))
         .andExpect(jsonPath("$.currencyCode").value("KRW"))
         .andExpect(jsonPath("$.stale").value(false))
-        .andExpect(jsonPath("$.rows").isEmpty());
+        .andExpect(jsonPath("$.rows[0].impressions").value("32"))
+        .andExpect(jsonPath("$.rows[0].estimatedEarningsMicros").value("6500000"))
+        .andExpect(jsonPath("$.rows[0].adRequests").value("9007199254740993"))
+        .andExpect(jsonPath("$.rows[0].matchedRequests").value("100"))
+        .andExpect(jsonPath("$.rows[0].clicks").value("0"))
+        .andExpect(jsonPath("$.rows[1].matchedRequests").value(Matchers.nullValue()))
+        .andExpect(jsonPath("$.upstreamWarning").value(true));
 
     mockMvc
         .perform(

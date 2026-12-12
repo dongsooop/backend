@@ -2,6 +2,7 @@ package com.dongsoop.dongsoop.admob.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -50,7 +51,9 @@ class AdMobClientTest {
 
     assertThat(result.currencyCode()).isEqualTo("KRW");
     assertThat(result.rows())
-        .containsExactly(new Row(END, Platform.ANDROID, "32", "9007199254740993"));
+        .containsExactly(
+            new Row(
+                END, Platform.ANDROID, "32", "9007199254740993", "9223372036854775807", "45", "0"));
     assertThat(result.upstreamWarning()).isTrue();
     server.verify();
   }
@@ -83,6 +86,46 @@ class AdMobClientTest {
     server.verify();
   }
 
+  @Test
+  void preservesBasicFieldsAndSiblingCountsIfOptionalCountIsMissing() {
+    expectReport(response(IOS, false, true).replace("\"CLICKS\":{\"integerValue\":0},", ""));
+
+    AdMobClient.Result result = client.fetch(START, END);
+
+    assertThat(result.rows())
+        .containsExactly(
+            new Row(
+                END, Platform.IOS, "32", "9007199254740993", "9223372036854775807", "45", null));
+    assertThat(result.upstreamWarning()).isTrue();
+    server.verify();
+  }
+
+  @Test
+  void preservesBasicFieldsAndSiblingCountsIfOptionalCountIsInvalid() {
+    expectReport(response(IOS, false, true).replace("\"integerValue\":0", "\"integerValue\":-1"));
+
+    AdMobClient.Result result = client.fetch(START, END);
+
+    assertThat(result.rows())
+        .singleElement()
+        .satisfies(
+            row -> {
+              assertThat(row.impressions()).isEqualTo("32");
+              assertThat(row.adRequests()).isEqualTo("9223372036854775807");
+              assertThat(row.clicks()).isNull();
+            });
+    assertThat(result.upstreamWarning()).isTrue();
+    server.verify();
+  }
+
+  @Test
+  void rejectsMalformedBasicMetrics() {
+    expectReport(
+        response(IOS, false, true).replace("\"integerValue\":\"32\"", "\"integerValue\":\"-32\""));
+    assertThatThrownBy(() -> client.fetch(START, END)).isInstanceOf(IllegalArgumentException.class);
+    server.verify();
+  }
+
   private void expectReport(String body) {
     server
         .expect(requestTo("https://oauth2.googleapis.com/token"))
@@ -100,6 +143,16 @@ class AdMobClientTest {
         .andExpect(jsonPath("$.reportSpec.dimensionFilters[0].dimension").value("APP"))
         .andExpect(jsonPath("$.reportSpec.dimensionFilters[0].matchesAny.values[0]").value(ANDROID))
         .andExpect(jsonPath("$.reportSpec.dimensionFilters[0].matchesAny.values[1]").value(IOS))
+        .andExpect(
+            jsonPath("$.reportSpec.metrics")
+                .value(
+                    contains(
+                        "IMPRESSIONS",
+                        "ESTIMATED_EARNINGS",
+                        "AD_REQUESTS",
+                        "MATCHED_REQUESTS",
+                        "CLICKS")))
+        .andExpect(jsonPath("$.reportSpec.dimensions").value(contains("DATE", "APP")))
         .andExpect(jsonPath("$.reportSpec.dateRange.endDate.day").value(10))
         .andExpect(jsonPath("$.reportSpec.timeZone").value("America/Los_Angeles"))
         .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
@@ -109,7 +162,9 @@ class AdMobClientTest {
     return """
                 [{"header":{"localizationSettings":{"currencyCode":"KRW"}}},
                 {"row":{"dimensionValues":{"DATE":{"value":"20261210"},"APP":{"value":"%s"}},
-                "metricValues":{"IMPRESSIONS":{"integerValue":"32"},"ESTIMATED_EARNINGS":{"microsValue":"9007199254740993"}}}}
+                "metricValues":{"IMPRESSIONS":{"integerValue":"32"},"CLICKS":{"integerValue":0},
+                  "AD_REQUESTS":{"integerValue":"9223372036854775807"},"MATCHED_REQUESTS":{"integerValue":"00045"},
+                  "ESTIMATED_EARNINGS":{"microsValue":"9007199254740993"}}}}
                 %s]
                 """
         .formatted(

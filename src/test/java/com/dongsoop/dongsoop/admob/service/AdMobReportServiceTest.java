@@ -43,8 +43,10 @@ class AdMobReportServiceTest {
 
   @Test
   void sevenAndThirtyDaysShareOneSnapshot() {
-    Row olderRow = new Row(LocalDate.of(2026, 12, 3), Platform.IOS, "12", "200000");
-    Row recentRow = new Row(LocalDate.of(2026, 12, 4), Platform.ANDROID, "6", "100000");
+    Row olderRow =
+        new Row(LocalDate.of(2026, 12, 3), Platform.IOS, "12", "200000", "120", "24", "3");
+    Row recentRow =
+        new Row(LocalDate.of(2026, 12, 4), Platform.ANDROID, "6", "100000", "60", "12", "0");
     when(client.fetch(any(), any()))
         .thenReturn(new AdMobClient.Result("KRW", List.of(olderRow, recentRow), false));
 
