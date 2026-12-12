@@ -91,7 +91,9 @@ public class AdMobClient {
     return Map.of(
         "dateRange", Map.of("startDate", googleDate(startDate), "endDate", googleDate(endDate)),
         "dimensions", List.of("DATE", "APP"),
-        "metrics", List.of("IMPRESSIONS", "ESTIMATED_EARNINGS"),
+        "metrics",
+            List.of(
+                "IMPRESSIONS", "ESTIMATED_EARNINGS", "AD_REQUESTS", "MATCHED_REQUESTS", "CLICKS"),
         "dimensionFilters",
             List.of(
                 Map.of(
@@ -127,6 +129,7 @@ public class AdMobClient {
     Currency.getInstance(currencyCode);
     List<Row> rows = new ArrayList<>();
     Set<RowKey> seen = new HashSet<>();
+    boolean incompleteMetrics = false;
     for (int i = 1; i < response.size() - 1; i++) {
       JsonNode row = response.get(i).path("row");
       LocalDate date =
@@ -141,15 +144,23 @@ public class AdMobClient {
       }
 
       JsonNode metrics = row.path("metricValues");
-      String impressions = int64(metrics.path("IMPRESSIONS"), "integerValue");
-      if (impressions.startsWith("-")) {
-        throw malformed();
-      }
-      String earnings = int64(metrics.path("ESTIMATED_EARNINGS"), "microsValue");
-      rows.add(new Row(date, platform, impressions, earnings));
+      String adRequests = optionalCount(metrics, "AD_REQUESTS");
+      String matchedRequests = optionalCount(metrics, "MATCHED_REQUESTS");
+      String clicks = optionalCount(metrics, "CLICKS");
+      incompleteMetrics |= adRequests == null || matchedRequests == null || clicks == null;
+      rows.add(
+          new Row(
+              date,
+              platform,
+              count(metrics, "IMPRESSIONS"),
+              int64(metrics.path("ESTIMATED_EARNINGS"), "microsValue"),
+              adRequests,
+              matchedRequests,
+              clicks));
     }
     rows.sort(Comparator.comparing(Row::date).thenComparing(Row::platform));
-    return new Result(currencyCode, List.copyOf(rows), !footer.path("warnings").isEmpty());
+    return new Result(
+        currencyCode, List.copyOf(rows), incompleteMetrics || !footer.path("warnings").isEmpty());
   }
 
   private Platform platform(String appId) {
@@ -160,6 +171,23 @@ public class AdMobClient {
       return Platform.IOS;
     }
     throw malformed();
+  }
+
+  private static String count(JsonNode metrics, String name) {
+    String count = int64(metrics.path(name), "integerValue");
+    if (count.startsWith("-")) {
+      throw malformed();
+    }
+    return count;
+  }
+
+  private static String optionalCount(JsonNode metrics, String name) {
+    try {
+      return count(metrics, name);
+    } catch (IllegalArgumentException invalidMetric) {
+      // An unavailable addition does not invalidate the pre-existing report fields.
+      return null;
+    }
   }
 
   private static String int64(JsonNode node, String field) {
