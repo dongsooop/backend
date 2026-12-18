@@ -39,17 +39,19 @@ public class MemberDeviceServiceImpl implements MemberDeviceService {
 
   @Override
   @Transactional
-  public void registerDevice(
+  public boolean registerDevice(
       String deviceToken, String fid, MemberDeviceType deviceType, Long existingDeviceId) {
     if (existingDeviceId != null) {
       MemberDevice device =
           memberDeviceRepository
               .findById(existingDeviceId)
               .orElseThrow(UnregisteredDeviceException::new);
-      validateDuplicateDeviceToken(deviceToken);
-      device.updateDeviceToken(deviceToken);
+      if (!deviceToken.equals(device.getDeviceToken())) {
+        validateDuplicateDeviceToken(deviceToken);
+        device.updateDeviceToken(deviceToken);
+      }
       updateFidIfPresent(device, fid);
-      return;
+      return false;
     }
 
     // 비회원: fid가 있으면 그걸로 먼저 찾는다. deviceToken이 로테이션돼도 같은 기기로 인식되어
@@ -59,10 +61,14 @@ public class MemberDeviceServiceImpl implements MemberDeviceService {
       if (byFid.isPresent()) {
         MemberDevice device = byFid.get();
         if (device.getMember() != null) {
-          throw new AlreadyRegisteredDeviceException();
+          verifyMatchingRegistration(device, deviceToken, fid, deviceType);
+          return false;
         }
-        device.updateDeviceToken(deviceToken);
-        return;
+        if (!deviceToken.equals(device.getDeviceToken())) {
+          validateDuplicateDeviceToken(deviceToken);
+          device.updateDeviceToken(deviceToken);
+        }
+        return true;
       }
     }
 
@@ -72,10 +78,11 @@ public class MemberDeviceServiceImpl implements MemberDeviceService {
     if (existing.isPresent()) {
       MemberDevice device = existing.get();
       if (device.getMember() != null) {
-        throw new AlreadyRegisteredDeviceException();
+        verifyMatchingRegistration(device, deviceToken, fid, deviceType);
+        return false;
       }
       updateFidIfPresent(device, fid);
-      return;
+      return true;
     }
 
     MemberDevice memberDevice =
@@ -85,6 +92,18 @@ public class MemberDeviceServiceImpl implements MemberDeviceService {
             .memberDeviceType(deviceType)
             .build();
     memberDeviceRepository.save(memberDevice);
+    return true;
+  }
+
+  private void verifyMatchingRegistration(
+      MemberDevice device, String deviceToken, String fid, MemberDeviceType deviceType) {
+    if (!deviceToken.equals(device.getDeviceToken())
+        || deviceType != device.getMemberDeviceType()
+        || (StringUtils.hasText(fid)
+            && StringUtils.hasText(device.getFid())
+            && !fid.equals(device.getFid()))) {
+      throw new AlreadyRegisteredDeviceException();
+    }
   }
 
   private void updateFidIfPresent(MemberDevice device, String fid) {

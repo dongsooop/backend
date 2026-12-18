@@ -65,6 +65,37 @@ class DeviceBindingContractTest {
   }
 
   @Test
+  void authenticatedRepeatDoesNotTreatOwnTokenAsDuplicate() {
+    MemberDevice existing = device(MemberDeviceType.IOS);
+    when(devices.findById(9L)).thenReturn(Optional.of(existing));
+    assertThat(service.registerDevice("original", "original-fid", MemberDeviceType.IOS, 9L))
+        .isFalse();
+    verify(devices, never()).existsByDeviceToken(any());
+  }
+
+  @Test
+  void identicalGuestRepeatOfMemberDeviceIsNoOp() {
+    MemberDevice existing = device(MemberDeviceType.IOS);
+    when(devices.findByFid("original-fid")).thenReturn(Optional.of(existing));
+    assertThat(service.registerDevice("original", "original-fid", MemberDeviceType.IOS, null))
+        .isFalse();
+    assertThat(existing.getMember()).isSameAs(member);
+    assertThat(existing.getFid()).isEqualTo("original-fid");
+    assertThat(existing.getDeviceToken()).isEqualTo("original");
+    verify(devices, never()).save(any());
+  }
+
+  @Test
+  void knownTokenWithDifferentInstallationStillConflicts() {
+    MemberDevice existing = device(MemberDeviceType.IOS);
+    when(devices.findByDeviceToken("original")).thenReturn(Optional.of(existing));
+    assertThatThrownBy(
+            () -> service.registerDevice("original", "other-fid", MemberDeviceType.IOS, null))
+        .isInstanceOf(AlreadyRegisteredDeviceException.class);
+    assertThat(existing.getFid()).isEqualTo("original-fid");
+  }
+
+  @Test
   void memberOwnedFidCannotBeRegisteredAsGuest() {
     when(devices.findByFid("original-fid")).thenReturn(Optional.of(device(MemberDeviceType.IOS)));
     assertThatThrownBy(

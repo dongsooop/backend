@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -112,6 +113,8 @@ class MemberDeviceControllerTest {
   @DisplayName("JWT에 deviceId가 없으면 새 디바이스를 등록하고 anonymous 토픽을 구독한다")
   void registers_new_device_and_subscribes_anonymous_when_no_existing_device_id() throws Exception {
     given(deviceUtil.getDeviceIdFromContext()).willReturn(null);
+    given(memberDeviceService.registerDevice(TOKEN_NEW, null, MemberDeviceType.ANDROID, null))
+        .willReturn(true);
 
     mockMvc
         .perform(
@@ -164,6 +167,8 @@ class MemberDeviceControllerTest {
   @DisplayName("WEB 타입 디바이스도 신규 등록 시 anonymous 토픽을 구독한다")
   void registers_new_web_device_and_subscribes_anonymous() throws Exception {
     given(deviceUtil.getDeviceIdFromContext()).willReturn(null);
+    given(memberDeviceService.registerDevice(TOKEN_NEW, null, MemberDeviceType.WEB, null))
+        .willReturn(true);
 
     mockMvc
         .perform(
@@ -174,6 +179,23 @@ class MemberDeviceControllerTest {
 
     verify(memberDeviceService).registerDevice(TOKEN_NEW, null, MemberDeviceType.WEB, null);
     verify(fcmService).subscribeTopic(anyList(), anyString());
+  }
+
+  @Test
+  void repeatRegistrationForMemberDeviceReturnsCreatedWithoutAnonymousSubscription()
+      throws Exception {
+    given(deviceUtil.getDeviceIdFromContext()).willReturn(null);
+
+    mockMvc
+        .perform(
+            post("/device")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"deviceToken\":\"" + TOKEN_NEW + "\",\"type\":\"ANDROID\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(content().string(""));
+
+    verify(memberDeviceService).registerDevice(TOKEN_NEW, null, MemberDeviceType.ANDROID, null);
+    verifyNoInteractions(fcmService);
   }
 
   // ──────────── DELETE /device/{deviceId} ────────────
