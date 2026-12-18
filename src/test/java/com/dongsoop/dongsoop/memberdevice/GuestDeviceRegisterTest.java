@@ -1,7 +1,6 @@
 package com.dongsoop.dongsoop.memberdevice;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dongsoop.dongsoop.department.entity.Department;
 import com.dongsoop.dongsoop.department.entity.DepartmentType;
@@ -10,7 +9,6 @@ import com.dongsoop.dongsoop.member.entity.Member;
 import com.dongsoop.dongsoop.member.repository.MemberRepository;
 import com.dongsoop.dongsoop.memberdevice.entity.MemberDevice;
 import com.dongsoop.dongsoop.memberdevice.entity.MemberDeviceType;
-import com.dongsoop.dongsoop.memberdevice.exception.AlreadyRegisteredDeviceException;
 import com.dongsoop.dongsoop.memberdevice.repository.MemberDeviceRepository;
 import com.dongsoop.dongsoop.memberdevice.service.MemberDeviceService;
 import com.dongsoop.dongsoop.notification.service.FCMService;
@@ -63,8 +61,8 @@ class GuestDeviceRegisterTest {
   }
 
   @Test
-  @DisplayName("회원 소유 디바이스 토큰으로 미인증 재등록하면 예외를 던진다")
-  void rejects_reregistration_of_member_owned_device() {
+  @DisplayName("기존 회원 기기의 동일 토큰 재등록은 회원 연결을 유지한다")
+  void preserves_member_binding_for_identical_registration() {
     departmentRepository.save(
         new Department(DepartmentType.DEPT_2001, "컴퓨터소프트웨어공학과", "https://example.test/notice"));
     Department department = departmentRepository.getReferenceById(DepartmentType.DEPT_2001);
@@ -85,11 +83,11 @@ class GuestDeviceRegisterTest {
             .build();
     memberDeviceRepository.save(owned);
 
-    assertThatThrownBy(
-            () ->
-                memberDeviceService.registerDevice(
-                    "token-owned", null, MemberDeviceType.ANDROID, null))
-        .isInstanceOf(AlreadyRegisteredDeviceException.class);
+    assertThat(
+            memberDeviceService.registerDevice("token-owned", null, MemberDeviceType.ANDROID, null))
+        .isFalse();
+    assertThat(memberDeviceRepository.findByDeviceToken("token-owned").orElseThrow().getMember())
+        .isSameAs(member);
   }
 
   @Test

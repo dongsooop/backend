@@ -8,7 +8,10 @@ import java.util.Map;
 
 public interface MemberDeviceService {
 
-  void registerDevice(
+  /**
+   * @return 익명 알림 토픽을 구독해야 하면 true
+   */
+  boolean registerDevice(
       String deviceToken, String fid, MemberDeviceType deviceType, Long existingDeviceId);
 
   void bindDeviceWithMemberId(Long memberId, String deviceToken);
